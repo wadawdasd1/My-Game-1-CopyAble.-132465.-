@@ -1,0 +1,1581 @@
+import { useState, useEffect, useRef, useCallback } from "react";
+
+/* ═══════════════════════════════════════════════════════════════
+   CONSTANTS
+═══════════════════════════════════════════════════════════════ */
+const GW = 820, GH = 420;
+const GRAVITY = 0.58, JUMP = -13.5, TILE = 40;
+const PW = 26, PH = 32;
+
+const C = {
+  bg: "#050510", grid: "rgba(30,30,80,0.35)",
+  plat: "#111130", platEdge: "#3333cc", platTop: "rgba(80,80,255,0.4)",
+  spike: "#ff1a4d", spikeGlow: "rgba(255,26,77,0.6)",
+  coin: "#ffcc00", coinGlow: "rgba(255,204,0,0.7)",
+  goal: "#00ff99", goalGlow: "rgba(0,255,153,0.5)",
+  text: "#dde8ff", dim: "#556",
+  red: "#ff1a4d", gold: "#ffcc00", green: "#00ff99", blue: "#3399ff", purple: "#cc44ff",
+  p2: "#ff6600", p3: "#ff00cc", p4: "#44ff44",
+};
+const PLAYER_COLORS = ["#00eeff", C.p2, C.p3, C.p4];
+const PLAYER_GLOWS  = ["rgba(0,238,255,0.5)","rgba(255,102,0,0.5)","rgba(255,0,204,0.5)","rgba(68,255,68,0.5)"];
+
+/* ═══════════════════════════════════════════════════════════════
+   COSMETICS CATALOGUE
+═══════════════════════════════════════════════════════════════ */
+const BODIES = [
+  // Row 1 — Free & cheap solids
+  { id:"b0",  name:"CYAN",     price:0,  color:"#00eeff", pattern:"solid",    glow:"rgba(0,238,255,0.6)"   },
+  { id:"b1",  name:"LAVA",     price:3,  color:"#ff4400", pattern:"solid",    glow:"rgba(255,68,0,0.6)"    },
+  { id:"b2",  name:"TOXIC",    price:3,  color:"#aaff00", pattern:"solid",    glow:"rgba(170,255,0,0.6)"   },
+  { id:"b3",  name:"GHOST",    price:4,  color:"#ffffff", pattern:"solid",    glow:"rgba(255,255,255,0.4)" },
+  { id:"b4",  name:"VOID",     price:4,  color:"#330066", pattern:"solid",    glow:"rgba(100,0,200,0.6)"   },
+  { id:"b5",  name:"ROSE",     price:4,  color:"#ff4488", pattern:"solid",    glow:"rgba(255,68,136,0.6)"  },
+  { id:"b6",  name:"MINT",     price:4,  color:"#00ffaa", pattern:"solid",    glow:"rgba(0,255,170,0.6)"   },
+  { id:"b7",  name:"AMBER",    price:4,  color:"#ffaa00", pattern:"solid",    glow:"rgba(255,170,0,0.6)"   },
+  // Row 2 — Patterns
+  { id:"b8",  name:"STRIPES",  price:7,  color:"#ff6699", pattern:"stripes",  glow:"rgba(255,100,150,0.5)" },
+  { id:"b9",  name:"CHECKER",  price:7,  color:"#ffcc00", pattern:"checker",  glow:"rgba(255,200,0,0.5)"   },
+  { id:"b10", name:"NEON",     price:9,  color:"#ff00ff", pattern:"neon",     glow:"rgba(255,0,255,0.7)"   },
+  { id:"b11", name:"DOTS",     price:8,  color:"#00ccff", pattern:"dots",     glow:"rgba(0,204,255,0.6)"   },
+  { id:"b12", name:"CAMO",     price:9,  color:"#44aa44", pattern:"camo",     glow:"rgba(68,170,68,0.5)"   },
+  { id:"b13", name:"DIAMOND",  price:10, color:"#88eeff", pattern:"diamond",  glow:"rgba(136,238,255,0.6)" },
+  { id:"b14", name:"CIRCUIT",  price:11, color:"#00ff88", pattern:"circuit",  glow:"rgba(0,255,136,0.6)"   },
+  { id:"b15", name:"PIXEL",    price:10, color:"#ee44ff", pattern:"pixel",    glow:"rgba(238,68,255,0.6)"  },
+  // Row 3 — Gradients & special
+  { id:"b16", name:"ICE",      price:11, color:"#aaeeff", pattern:"gradient", glow:"rgba(170,238,255,0.5)" },
+  { id:"b17", name:"SUNSET",   price:12, color:"#ff6600", pattern:"sunset",   glow:"rgba(255,100,0,0.6)"   },
+  { id:"b18", name:"OCEAN",    price:12, color:"#0066ff", pattern:"ocean",    glow:"rgba(0,100,255,0.6)"   },
+  { id:"b19", name:"GALAXY",   price:14, color:"#6600cc", pattern:"galaxy",   glow:"rgba(150,50,255,0.7)"  },
+  { id:"b20", name:"FIRE",     price:14, color:"#ff2200", pattern:"fire",     glow:"rgba(255,100,0,0.7)"   },
+  { id:"b21", name:"PLASMA",   price:15, color:"#ff00aa", pattern:"plasma",   glow:"rgba(255,0,170,0.7)"   },
+  { id:"b22", name:"RAINBOW",  price:18, color:"#ff0000", pattern:"rainbow",  glow:"rgba(255,100,200,0.6)" },
+  { id:"b23", name:"SHADOW",   price:20, color:"#111122", pattern:"shadow",   glow:"rgba(100,50,255,0.8)"  },
+];
+
+const EYES = [
+  { id:"e0",  name:"NORMAL",   price:0,  style:"normal"   },
+  { id:"e1",  name:"DOT",      price:2,  style:"dot"      },
+  { id:"e2",  name:"ANGRY",    price:3,  style:"angry"    },
+  { id:"e3",  name:"HAPPY",    price:3,  style:"happy"    },
+  { id:"e4",  name:"SPIRAL",   price:5,  style:"spiral"   },
+  { id:"e5",  name:"STAR",     price:5,  style:"star"     },
+  { id:"e6",  name:"HEART",    price:6,  style:"heart"    },
+  { id:"e7",  name:"X",        price:5,  style:"x"        },
+  { id:"e8",  name:"LASER",    price:9,  style:"laser"    },
+  { id:"e9",  name:"CYCLOPS",  price:11, style:"cyclops"  },
+  { id:"e10", name:"SLEEPY",   price:3,  style:"sleepy"   },
+  { id:"e11", name:"WINK",     price:4,  style:"wink"     },
+  { id:"e12", name:"DIZZY",    price:5,  style:"dizzy"    },
+  { id:"e13", name:"DOLLAR",   price:8,  style:"dollar"   },
+  { id:"e14", name:"ALIEN",    price:9,  style:"alien"    },
+  { id:"e15", name:"FIRE",     price:10, style:"fireeye"  },
+  { id:"e16", name:"CRY",      price:4,  style:"cry"      },
+  { id:"e17", name:"GLOW",     price:12, style:"glow"     },
+  { id:"e18", name:"PIXEL",    price:7,  style:"pixeleye" },
+  { id:"e19", name:"SUNGLSS",  price:8,  style:"sunglasses"},
+];
+
+const MOUTHS = [
+  { id:"m0",  name:"SMILE",    price:0,  style:"smile"    },
+  { id:"m1",  name:"FLAT",     price:2,  style:"flat"     },
+  { id:"m2",  name:"SAD",      price:2,  style:"sad"      },
+  { id:"m3",  name:"GRIN",     price:3,  style:"grin"     },
+  { id:"m4",  name:"OOH",      price:3,  style:"ooh"      },
+  { id:"m5",  name:"FANGS",    price:6,  style:"fangs"    },
+  { id:"m6",  name:"ZIG",      price:5,  style:"zig"      },
+  { id:"m7",  name:"CAT",      price:7,  style:"cat"      },
+  { id:"m8",  name:"TONGUE",   price:5,  style:"tongue"   },
+  { id:"m9",  name:"SKULL",    price:11, style:"skull"    },
+  { id:"m10", name:"BEAM",     price:4,  style:"beam"     },
+  { id:"m11", name:"SMIRK",    price:4,  style:"smirk"    },
+  { id:"m12", name:"GROAN",    price:3,  style:"groan"    },
+  { id:"m13", name:"DROOL",    price:5,  style:"drool"    },
+  { id:"m14", name:"BUBBLE",   price:6,  style:"bubble"   },
+  { id:"m15", name:"BEAK",     price:7,  style:"beak"     },
+  { id:"m16", name:"GASP",     price:5,  style:"gasp"     },
+  { id:"m17", name:"MASK",     price:9,  style:"mask"     },
+  { id:"m18", name:"POUT",     price:3,  style:"pout"     },
+  { id:"m19", name:"DAGGER",   price:12, style:"dagger"   },
+];
+
+const DEFAULT_COSMETICS = { body:"b0", eyes:"e0", mouth:"m0" };
+
+/* ═══════════════════════════════════════════════════════════════
+   COSMETIC DRAW ENGINE
+═══════════════════════════════════════════════════════════════ */
+function drawCharacter(ctx, x, y, cosmetics = DEFAULT_COSMETICS, inv = 0, t = 0) {
+  if (inv > 0 && Math.floor(inv / 5) % 2 === 1) return;
+  const body = BODIES.find(b => b.id === cosmetics.body) || BODIES[0];
+  const eyeD = EYES.find(e => e.id === cosmetics.eyes) || EYES[0];
+  const mouthD = MOUTHS.find(m => m.id === cosmetics.mouth) || MOUTHS[0];
+
+  ctx.save();
+  ctx.shadowColor = body.glow;
+  ctx.shadowBlur = 18;
+
+  // --- Body ---
+  if (body.pattern === "solid") {
+    ctx.fillStyle = body.color;
+    ctx.fillRect(x, y, PW, PH);
+
+  } else if (body.pattern === "stripes") {
+    ctx.fillStyle = body.color;
+    ctx.fillRect(x, y, PW, PH);
+    ctx.fillStyle = "rgba(255,255,255,0.25)";
+    for (let i = 0; i < 5; i++) ctx.fillRect(x + i * 6, y, 3, PH);
+
+  } else if (body.pattern === "checker") {
+    const sz = 6;
+    for (let row = 0; row < Math.ceil(PH / sz); row++) {
+      for (let col = 0; col < Math.ceil(PW / sz); col++) {
+        ctx.fillStyle = (row + col) % 2 === 0 ? body.color : "#000";
+        ctx.fillRect(x + col * sz, y + row * sz, sz, sz);
+      }
+    }
+
+  } else if (body.pattern === "neon") {
+    ctx.fillStyle = "#000";
+    ctx.fillRect(x, y, PW, PH);
+    ctx.strokeStyle = body.color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1, y + 1, PW - 2, PH - 2);
+    ctx.strokeRect(x + 5, y + 5, PW - 10, PH - 10);
+
+  } else if (body.pattern === "gradient") {
+    const grad = ctx.createLinearGradient(x, y, x + PW, y + PH);
+    grad.addColorStop(0, "#ffffff");
+    grad.addColorStop(1, body.color);
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, PW, PH);
+
+  } else if (body.pattern === "fire") {
+    const grad2 = ctx.createLinearGradient(x, y + PH, x, y);
+    grad2.addColorStop(0, "#ff2200");
+    grad2.addColorStop(0.5, "#ff8800");
+    grad2.addColorStop(1, "#ffff00");
+    ctx.fillStyle = grad2;
+    ctx.fillRect(x, y, PW, PH);
+    // flicker
+    const flicker = Math.sin(t / 80) * 0.3 + 0.7;
+    ctx.fillStyle = `rgba(255,255,0,${flicker * 0.3})`;
+    ctx.fillRect(x, y, PW, 6);
+
+  } else if (body.pattern === "dots") {
+    ctx.fillStyle = "#001833";
+    ctx.fillRect(x, y, PW, PH);
+    ctx.fillStyle = body.color;
+    for (let row = 0; row < 4; row++)
+      for (let col = 0; col < 3; col++)
+        { ctx.beginPath(); ctx.arc(x + 5 + col * 9, y + 5 + row * 8, 2.5, 0, Math.PI * 2); ctx.fill(); }
+
+  } else if (body.pattern === "camo") {
+    ctx.fillStyle = "#224422"; ctx.fillRect(x, y, PW, PH);
+    const spots = [[0,0,10,8,"#336633"],[10,6,9,10,"#557744"],[2,12,12,8,"#2a5a2a"],[14,2,8,12,"#447733"],[5,18,14,10,"#336644"]];
+    spots.forEach(([sx,sy,sw,sh,col]) => { ctx.fillStyle=col; ctx.fillRect(x+sx,y+sy,sw,sh); });
+
+  } else if (body.pattern === "diamond") {
+    ctx.fillStyle = "#001122"; ctx.fillRect(x, y, PW, PH);
+    ctx.strokeStyle = body.color; ctx.lineWidth = 1;
+    const cx2 = x + PW/2, cy2 = y + PH/2;
+    ctx.beginPath(); ctx.moveTo(cx2, y+2); ctx.lineTo(x+PW-2, cy2); ctx.lineTo(cx2, y+PH-2); ctx.lineTo(x+2, cy2); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx2, y+7); ctx.lineTo(x+PW-7, cy2); ctx.lineTo(cx2, y+PH-7); ctx.lineTo(x+7, cy2); ctx.closePath(); ctx.stroke();
+    ctx.fillStyle = body.color; ctx.globalAlpha = 0.3; ctx.fill(); ctx.globalAlpha = 1;
+
+  } else if (body.pattern === "circuit") {
+    ctx.fillStyle = "#001a0d"; ctx.fillRect(x, y, PW, PH);
+    ctx.strokeStyle = body.color; ctx.lineWidth = 1;
+    // circuit lines
+    ctx.beginPath(); ctx.moveTo(x+3,y+8); ctx.lineTo(x+10,y+8); ctx.lineTo(x+10,y+16); ctx.lineTo(x+20,y+16); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x+16,y+5); ctx.lineTo(x+16,y+12); ctx.lineTo(x+23,y+12); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x+6,y+22); ctx.lineTo(x+13,y+22); ctx.lineTo(x+13,y+28); ctx.stroke();
+    // dots at joints
+    [[[x+10,y+8]],[[x+10,y+16]],[[x+16,y+12]],[[x+13,y+22]]].forEach(([[jx,jy]])=>{
+      ctx.fillStyle=body.color; ctx.beginPath(); ctx.arc(jx,jy,2,0,Math.PI*2); ctx.fill();
+    });
+
+  } else if (body.pattern === "pixel") {
+    const px = [[0,0],[2,0],[1,1],[0,2],[2,2],[1,3],[0,4],[2,4]];
+    ctx.fillStyle = "#110011"; ctx.fillRect(x, y, PW, PH);
+    px.forEach(([col,row]) => {
+      ctx.fillStyle = (col+row)%2===0 ? body.color : "#220022";
+      ctx.fillRect(x + col*9, y + row*6 + 2, 9, 6);
+    });
+
+  } else if (body.pattern === "sunset") {
+    const grad3 = ctx.createLinearGradient(x, y, x, y + PH);
+    grad3.addColorStop(0, "#ff6600"); grad3.addColorStop(0.5, "#ff2266"); grad3.addColorStop(1, "#330066");
+    ctx.fillStyle = grad3; ctx.fillRect(x, y, PW, PH);
+
+  } else if (body.pattern === "ocean") {
+    const grad4 = ctx.createLinearGradient(x, y, x, y + PH);
+    grad4.addColorStop(0, "#00aaff"); grad4.addColorStop(0.6, "#0033cc"); grad4.addColorStop(1, "#001144");
+    ctx.fillStyle = grad4; ctx.fillRect(x, y, PW, PH);
+    // wave lines
+    ctx.strokeStyle = "rgba(255,255,255,0.2)"; ctx.lineWidth = 1;
+    for (let wy = 0; wy < PH; wy += 7) {
+      ctx.beginPath(); ctx.moveTo(x, y+wy);
+      for (let wx = 0; wx < PW; wx += 4) ctx.lineTo(x+wx, y+wy + Math.sin(wx*0.8+t/20)*2);
+      ctx.stroke();
+    }
+
+  } else if (body.pattern === "galaxy") {
+    ctx.fillStyle = "#0a0018"; ctx.fillRect(x, y, PW, PH);
+    // stars
+    for (let s = 0; s < 12; s++) {
+      const sx2 = x + (s * 7.3) % PW, sy2 = y + (s * 5.7 + 3) % PH;
+      ctx.fillStyle = `rgba(200,150,255,${0.4+Math.sin(t/60+s)*0.3})`;
+      ctx.beginPath(); ctx.arc(sx2, sy2, 0.8, 0, Math.PI*2); ctx.fill();
+    }
+    // nebula gradient
+    const gal = ctx.createRadialGradient(x+PW/2, y+PH/2, 2, x+PW/2, y+PH/2, 18);
+    gal.addColorStop(0, "rgba(150,50,255,0.4)"); gal.addColorStop(1, "transparent");
+    ctx.fillStyle = gal; ctx.fillRect(x, y, PW, PH);
+
+  } else if (body.pattern === "plasma") {
+    const p1 = ctx.createRadialGradient(x+6, y+8, 1, x+PW/2, y+PH/2, 20);
+    p1.addColorStop(0, "#ffffff"); p1.addColorStop(0.3, "#ff00aa"); p1.addColorStop(0.7, "#6600ff"); p1.addColorStop(1, "#000022");
+    ctx.fillStyle = p1; ctx.fillRect(x, y, PW, PH);
+    const flicker2 = Math.sin(t / 60) * 0.15 + 0.15;
+    ctx.fillStyle = `rgba(255,255,255,${flicker2})`; ctx.fillRect(x, y, PW, PH);
+
+  } else if (body.pattern === "rainbow") {
+    const seg = PH / 6;
+    ["#ff0000","#ff8800","#ffff00","#00ff00","#0088ff","#8800ff"].forEach((col, i) => {
+      ctx.fillStyle = col; ctx.fillRect(x, y + i * seg, PW, seg + 1);
+    });
+
+  } else if (body.pattern === "shadow") {
+    ctx.fillStyle = "#050510"; ctx.fillRect(x, y, PW, PH);
+    const shadowG = ctx.createRadialGradient(x+PW/2, y+PH/2, 0, x+PW/2, y+PH/2, 18);
+    shadowG.addColorStop(0, "rgba(100,50,255,0.6)"); shadowG.addColorStop(0.6, "rgba(50,0,100,0.3)"); shadowG.addColorStop(1, "transparent");
+    ctx.fillStyle = shadowG; ctx.fillRect(x, y, PW, PH);
+    // glowing edges
+    ctx.strokeStyle = "rgba(150,80,255,0.8)"; ctx.lineWidth = 1.5; ctx.strokeRect(x+0.5, y+0.5, PW-1, PH-1);
+  }
+
+  ctx.shadowBlur = 0;
+
+  // --- Border ---
+  ctx.strokeStyle = "rgba(255,255,255,0.18)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x, y, PW, PH);
+
+  // --- Eyes ---
+  const eyeColor = "#000";
+  const ex1 = x + 5, ex2 = x + 16, ey = y + 9;
+
+  if (eyeD.style === "normal") {
+    ctx.fillStyle = eyeColor;
+    ctx.fillRect(ex1, ey, 5, 5);
+    ctx.fillRect(ex2, ey, 5, 5);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(ex1 + 1, ey + 1, 2, 2);
+    ctx.fillRect(ex2 + 1, ey + 1, 2, 2);
+
+  } else if (eyeD.style === "dot") {
+    ctx.fillStyle = eyeColor;
+    ctx.beginPath(); ctx.arc(ex1 + 2.5, ey + 2.5, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(ex2 + 2.5, ey + 2.5, 2.5, 0, Math.PI * 2); ctx.fill();
+
+  } else if (eyeD.style === "angry") {
+    ctx.fillStyle = eyeColor;
+    ctx.fillRect(ex1, ey + 2, 5, 4);
+    ctx.fillRect(ex2, ey + 2, 5, 4);
+    ctx.fillStyle = body.color;
+    ctx.fillRect(ex1, ey, 5, 2);      // angry brow L
+    ctx.fillRect(ex2 + 2, ey, 3, 2);  // angry brow R
+
+  } else if (eyeD.style === "happy") {
+    ctx.fillStyle = eyeColor;
+    ctx.beginPath(); ctx.arc(ex1 + 2.5, ey + 4, 3, Math.PI, 0); ctx.fill();
+    ctx.beginPath(); ctx.arc(ex2 + 2.5, ey + 4, 3, Math.PI, 0); ctx.fill();
+
+  } else if (eyeD.style === "spiral") {
+    [ex1, ex2].forEach(ex => {
+      ctx.strokeStyle = eyeColor; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(ex + 2.5, ey + 2.5, 3.5, 0, Math.PI * 1.5); ctx.stroke();
+      ctx.beginPath(); ctx.arc(ex + 2.5, ey + 2.5, 2, 0, Math.PI * 1.5); ctx.stroke();
+      ctx.beginPath(); ctx.arc(ex + 2.5, ey + 2.5, 0.8, 0, Math.PI * 2); ctx.stroke();
+    });
+
+  } else if (eyeD.style === "star") {
+    [ex1 + 2.5, ex2 + 2.5].forEach(cx2 => {
+      const cy2 = ey + 2.5, r = 3.5, n = 5;
+      ctx.fillStyle = C.gold;
+      ctx.beginPath();
+      for (let i = 0; i < n * 2; i++) {
+        const a = (i * Math.PI) / n - Math.PI / 2;
+        const rr = i % 2 === 0 ? r : r * 0.4;
+        i === 0 ? ctx.moveTo(cx2 + Math.cos(a) * rr, cy2 + Math.sin(a) * rr)
+                : ctx.lineTo(cx2 + Math.cos(a) * rr, cy2 + Math.sin(a) * rr);
+      }
+      ctx.closePath(); ctx.fill();
+    });
+
+  } else if (eyeD.style === "heart") {
+    [ex1 + 2.5, ex2 + 2.5].forEach(cx2 => {
+      const cy2 = ey + 3.5;
+      ctx.fillStyle = C.red;
+      ctx.beginPath();
+      ctx.moveTo(cx2, cy2);
+      ctx.bezierCurveTo(cx2, cy2 - 2, cx2 - 3.5, cy2 - 2, cx2 - 3.5, cy2 + 0.5);
+      ctx.bezierCurveTo(cx2 - 3.5, cy2 + 2.5, cx2, cy2 + 4, cx2, cy2 + 4);
+      ctx.bezierCurveTo(cx2, cy2 + 4, cx2 + 3.5, cy2 + 2.5, cx2 + 3.5, cy2 + 0.5);
+      ctx.bezierCurveTo(cx2 + 3.5, cy2 - 2, cx2, cy2 - 2, cx2, cy2);
+      ctx.fill();
+    });
+
+  } else if (eyeD.style === "x") {
+    ctx.strokeStyle = C.red; ctx.lineWidth = 2;
+    [ex1, ex2].forEach(ex => {
+      ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex + 5, ey + 5); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ex + 5, ey); ctx.lineTo(ex, ey + 5); ctx.stroke();
+    });
+
+  } else if (eyeD.style === "laser") {
+    ctx.fillStyle = C.red;
+    ctx.fillRect(ex1, ey + 1, 5, 3);
+    ctx.fillRect(ex2, ey + 1, 5, 3);
+    // laser beam
+    ctx.fillStyle = "rgba(255,0,0,0.4)";
+    ctx.fillRect(x + PW, ey + 2, 40, 2);
+
+  } else if (eyeD.style === "cyclops") {
+    ctx.fillStyle = eyeColor;
+    ctx.fillRect(x + 7, ey, 12, 6);
+    ctx.fillStyle = C.red;
+    ctx.beginPath(); ctx.arc(x + 13, ey + 3, 2.5, 0, Math.PI * 2); ctx.fill();
+
+  } else if (eyeD.style === "sleepy") {
+    ctx.strokeStyle = eyeColor; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(ex1+2.5, ey+5, 3, Math.PI, 0); ctx.stroke();
+    ctx.beginPath(); ctx.arc(ex2+2.5, ey+5, 3, Math.PI, 0); ctx.stroke();
+    // droopy lids
+    ctx.fillStyle = body.color;
+    ctx.fillRect(ex1, ey+3, 5, 3);
+    ctx.fillRect(ex2, ey+3, 5, 3);
+
+  } else if (eyeD.style === "wink") {
+    ctx.fillStyle = eyeColor;
+    ctx.fillRect(ex1, ey, 5, 5); // normal left
+    ctx.fillStyle = "#fff"; ctx.fillRect(ex1+1, ey+1, 2, 2);
+    ctx.strokeStyle = eyeColor; ctx.lineWidth = 2; // winky right
+    ctx.beginPath(); ctx.moveTo(ex2, ey+2); ctx.lineTo(ex2+5, ey+2); ctx.stroke();
+
+  } else if (eyeD.style === "dizzy") {
+    [[ex1+2.5, ey+2.5],[ex2+2.5, ey+2.5]].forEach(([cx3,cy3]) => {
+      ctx.strokeStyle = eyeColor; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(cx3-3, cy3-3); ctx.lineTo(cx3+3, cy3+3); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx3+3, cy3-3); ctx.lineTo(cx3-3, cy3+3); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx3-3, cy3); ctx.lineTo(cx3+3, cy3); ctx.stroke();
+    });
+
+  } else if (eyeD.style === "dollar") {
+    [ex1, ex2].forEach(ex => {
+      ctx.fillStyle = C.gold; ctx.font = "bold 8px monospace";
+      ctx.fillText("$", ex, ey + 7);
+    });
+
+  } else if (eyeD.style === "alien") {
+    ctx.fillStyle = "#00ff88";
+    ctx.beginPath(); ctx.ellipse(ex1+2.5, ey+3, 4, 6, -0.3, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(ex2+2.5, ey+3, 4, 6, 0.3, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#003322";
+    ctx.beginPath(); ctx.ellipse(ex1+2.5, ey+4, 2, 4, -0.3, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(ex2+2.5, ey+4, 2, 4, 0.3, 0, Math.PI*2); ctx.fill();
+
+  } else if (eyeD.style === "fireeye") {
+    [ex1+2.5, ex2+2.5].forEach(cx3 => {
+      const fg = ctx.createRadialGradient(cx3, ey+2, 0, cx3, ey+2, 5);
+      fg.addColorStop(0, "#ffffff"); fg.addColorStop(0.4, "#ffff00"); fg.addColorStop(0.8, "#ff4400"); fg.addColorStop(1, "transparent");
+      ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(cx3, ey+2, 5, 0, Math.PI*2); ctx.fill();
+    });
+
+  } else if (eyeD.style === "cry") {
+    ctx.fillStyle = eyeColor;
+    ctx.fillRect(ex1, ey, 5, 5); ctx.fillRect(ex2, ey, 5, 5);
+    ctx.fillStyle = "#4488ff";
+    ctx.fillRect(ex1+1, ey+5, 2, 6); ctx.fillRect(ex2+1, ey+5, 2, 6);
+    ctx.beginPath(); ctx.arc(ex1+2, ey+11, 2, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(ex2+2, ey+11, 2, 0, Math.PI*2); ctx.fill();
+
+  } else if (eyeD.style === "glow") {
+    [ex1+2.5, ex2+2.5].forEach(cx3 => {
+      const gg = ctx.createRadialGradient(cx3, ey+2, 0, cx3, ey+2, 6);
+      gg.addColorStop(0, "#ffffff"); gg.addColorStop(0.5, "#aaaaff"); gg.addColorStop(1, "transparent");
+      ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(cx3, ey+2, 6, 0, Math.PI*2); ctx.fill();
+      ctx.shadowColor="#8888ff"; ctx.shadowBlur=8;
+      ctx.fillStyle="#ffffff"; ctx.beginPath(); ctx.arc(cx3, ey+2, 2.5, 0, Math.PI*2); ctx.fill();
+      ctx.shadowBlur=0;
+    });
+
+  } else if (eyeD.style === "pixeleye") {
+    ctx.fillStyle = "#ff00ff";
+    ctx.fillRect(ex1, ey, 3, 3); ctx.fillRect(ex1+2, ey+2, 3, 3);
+    ctx.fillRect(ex2, ey, 3, 3); ctx.fillRect(ex2+2, ey+2, 3, 3);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(ex1+1, ey+1, 1, 1); ctx.fillRect(ex2+1, ey+1, 1, 1);
+
+  } else if (eyeD.style === "sunglasses") {
+    ctx.fillStyle = "#111";
+    ctx.fillRect(ex1-1, ey, 7, 5);
+    ctx.fillRect(ex2-1, ey, 7, 5);
+    ctx.strokeStyle = "#888"; ctx.lineWidth = 0.8;
+    ctx.strokeRect(ex1-1, ey, 7, 5);
+    ctx.strokeRect(ex2-1, ey, 7, 5);
+    ctx.strokeStyle = "#555"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(ex1+6, ey+2); ctx.lineTo(ex2-1, ey+2); ctx.stroke();
+    // glare
+    ctx.fillStyle = "rgba(255,255,255,0.3)";
+    ctx.fillRect(ex1, ey+1, 2, 1); ctx.fillRect(ex2, ey+1, 2, 1);
+  }
+
+  // --- Mouth ---
+  const mx = x + PW / 2, my = y + PH - 9;
+
+  if (mouthD.style === "smile") {
+    ctx.strokeStyle = eyeColor; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(mx, my, 5, 0, Math.PI); ctx.stroke();
+
+  } else if (mouthD.style === "flat") {
+    ctx.strokeStyle = eyeColor; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(mx - 5, my); ctx.lineTo(mx + 5, my); ctx.stroke();
+
+  } else if (mouthD.style === "sad") {
+    ctx.strokeStyle = eyeColor; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(mx, my + 4, 5, Math.PI, 0); ctx.stroke();
+
+  } else if (mouthD.style === "grin") {
+    ctx.fillStyle = eyeColor;
+    ctx.beginPath(); ctx.arc(mx, my, 6, 0.1, Math.PI - 0.1); ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(mx - 4, my - 1, 3, 3);
+    ctx.fillRect(mx + 1, my - 1, 3, 3);
+
+  } else if (mouthD.style === "ooh") {
+    ctx.fillStyle = eyeColor;
+    ctx.beginPath(); ctx.ellipse(mx, my + 1, 3.5, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+
+  } else if (mouthD.style === "fangs") {
+    ctx.fillStyle = eyeColor;
+    ctx.beginPath(); ctx.arc(mx, my, 6, 0.1, Math.PI - 0.1); ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(mx - 5, my - 1, 3, 5);
+    ctx.fillRect(mx + 2, my - 1, 3, 5);
+
+  } else if (mouthD.style === "zig") {
+    ctx.strokeStyle = eyeColor; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(mx - 5, my);
+    ctx.lineTo(mx - 2, my + 3);
+    ctx.lineTo(mx + 1, my);
+    ctx.lineTo(mx + 4, my + 3);
+    ctx.stroke();
+
+  } else if (mouthD.style === "cat") {
+    ctx.strokeStyle = eyeColor; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(mx, my - 1); ctx.lineTo(mx - 4, my + 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(mx, my - 1); ctx.lineTo(mx + 4, my + 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(mx - 3, my + 2, 1.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(mx + 3, my + 2, 1.5, 0, Math.PI * 2); ctx.stroke();
+
+  } else if (mouthD.style === "tongue") {
+    ctx.strokeStyle = eyeColor; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(mx, my, 5, 0.1, Math.PI - 0.1); ctx.stroke();
+    ctx.fillStyle = C.red;
+    ctx.beginPath(); ctx.ellipse(mx, my + 5, 2.5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+
+  } else if (mouthD.style === "skull") {
+    ctx.fillStyle = "rgba(255,255,255,0.8)";
+    ctx.beginPath(); ctx.arc(mx, my - 1, 5, Math.PI, 0); ctx.fill();
+    ctx.fillRect(mx - 5, my - 1, 10, 3);
+    // teeth
+    ctx.fillStyle = eyeColor;
+    ctx.fillRect(mx - 5, my + 2, 2, 3);
+    ctx.fillRect(mx - 1, my + 2, 2, 3);
+    ctx.fillRect(mx + 3, my + 2, 2, 3);
+
+  } else if (mouthD.style === "beam") {
+    ctx.fillStyle = "#ffff00";
+    ctx.fillRect(mx - 6, my - 1, 12, 3);
+    ctx.fillStyle = "rgba(255,255,100,0.3)";
+    ctx.fillRect(mx - 8, my - 2, 16, 5);
+
+  } else if (mouthD.style === "smirk") {
+    ctx.strokeStyle = eyeColor; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(mx - 5, my + 1); ctx.quadraticCurveTo(mx - 1, my - 1, mx + 5, my + 3); ctx.stroke();
+
+  } else if (mouthD.style === "groan") {
+    ctx.fillStyle = eyeColor;
+    ctx.beginPath(); ctx.ellipse(mx, my + 1, 6, 3, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#222"; ctx.fillRect(mx - 5, my - 1, 10, 3);
+
+  } else if (mouthD.style === "drool") {
+    ctx.strokeStyle = eyeColor; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(mx, my, 5, 0.1, Math.PI - 0.1); ctx.stroke();
+    ctx.fillStyle = "#4488ff";
+    ctx.beginPath(); ctx.moveTo(mx + 2, my); ctx.lineTo(mx + 3, my + 7); ctx.lineTo(mx + 1, my + 7); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.arc(mx + 2, my + 7, 2, 0, Math.PI*2); ctx.fill();
+
+  } else if (mouthD.style === "bubble") {
+    ctx.strokeStyle = eyeColor; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(mx, my, 5, 0, Math.PI); ctx.stroke();
+    ctx.strokeStyle = "#88ccff"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(mx + 6, my - 4, 4, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(mx + 11, my - 8, 2.5, 0, Math.PI*2); ctx.stroke();
+
+  } else if (mouthD.style === "beak") {
+    ctx.fillStyle = "#ffaa00";
+    ctx.beginPath(); ctx.moveTo(mx - 5, my - 2); ctx.lineTo(mx + 5, my - 2); ctx.lineTo(mx, my + 5); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "#cc8800"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(mx - 5, my - 2); ctx.lineTo(mx + 5, my - 2); ctx.stroke();
+
+  } else if (mouthD.style === "gasp") {
+    ctx.fillStyle = eyeColor;
+    ctx.beginPath(); ctx.ellipse(mx, my, 6, 4, 0, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(mx-3, my); ctx.lineTo(mx+3, my); ctx.stroke();
+
+  } else if (mouthD.style === "mask") {
+    ctx.fillStyle = "#222";
+    ctx.beginPath(); ctx.roundRect(mx - 7, my - 4, 14, 9, 3); ctx.fill();
+    ctx.strokeStyle = "#00ff88"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(mx - 7, my - 4, 14, 9, 3); ctx.stroke();
+    // vents
+    for (let v = 0; v < 3; v++) { ctx.strokeStyle = "#00ff8866"; ctx.beginPath(); ctx.moveTo(mx - 4 + v*4, my - 1); ctx.lineTo(mx - 4 + v*4, my + 3); ctx.stroke(); }
+
+  } else if (mouthD.style === "pout") {
+    ctx.fillStyle = "#ff4466";
+    ctx.beginPath(); ctx.ellipse(mx - 3, my + 1, 3.5, 2.5, -0.2, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(mx + 3, my + 1, 3.5, 2.5, 0.2, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#dd2244";
+    ctx.beginPath(); ctx.moveTo(mx - 5, my); ctx.lineTo(mx + 5, my); ctx.lineTo(mx, my + 1); ctx.closePath(); ctx.fill();
+
+  } else if (mouthD.style === "dagger") {
+    ctx.fillStyle = "#ccccdd";
+    ctx.beginPath(); ctx.moveTo(mx, my - 3); ctx.lineTo(mx + 2, my + 5); ctx.lineTo(mx - 2, my + 5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#8888aa";
+    ctx.fillRect(mx - 3, my - 5, 6, 3);
+    ctx.strokeStyle = "#ffffff44"; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(mx, my - 2); ctx.lineTo(mx + 1, my + 4); ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   HELPERS
+═══════════════════════════════════════════════════════════════ */
+function rng(min, max) { return Math.random() * (max - min) + min; }
+function ri(min, max) { return Math.floor(rng(min, max + 1)); }
+function rectHit(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
+function burst(particles, x, y, color, n = 10) {
+  for (let i = 0; i < n; i++) {
+    const a = (Math.PI * 2 / n) * i + rng(-0.3, 0.3), spd = rng(1.5, 5);
+    particles.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 2, life: 1, color, r: rng(2, 4) });
+  }
+}
+const BS = (col, sm) => ({
+  background:"transparent", border:`2px solid ${col}`, color: col,
+  fontFamily:"'Press Start 2P', monospace", fontSize: sm ? 8 : 10,
+  padding: sm ? "6px 14px" : "10px 22px", margin:"5px", cursor:"pointer",
+  letterSpacing: sm ? 1 : 2, boxShadow:`0 0 12px ${col}44`, transition:"all 0.1s",
+});
+
+/* ═══════════════════════════════════════════════════════════════
+   LEVEL GENERATOR
+═══════════════════════════════════════════════════════════════ */
+function generateLevel(diff) {
+  const platforms = [], spikes = [], coins = [], movingPlats = [];
+  const gY = GH - TILE, totalW = GW * 4.5;
+  let x = 0;
+  while (x < totalW - 200) {
+    const segW = ri(3, 7) * TILE;
+    platforms.push({ x, y: gY, w: segW, h: TILE, type: "g" });
+    x += segW;
+    if (Math.random() < Math.min(0.08 + diff * 0.05, 0.5)) x += ri(1, 3) * TILE;
+  }
+  platforms.push({ x, y: gY, w: 300, h: TILE, type: "g" });
+  for (let i = 0; i < 8 + diff * 3; i++) {
+    platforms.push({ x: 250 + i * (totalW / (8 + diff * 3)) + rng(-60, 60), y: gY - ri(2, 5) * TILE, w: ri(2, 5) * TILE, h: 10, type: "f" });
+  }
+  if (diff >= 2) {
+    for (let i = 0; i < diff; i++) {
+      movingPlats.push({ x: 400 + i * (totalW / diff), y: gY - ri(2, 4) * TILE, w: 3 * TILE, h: 10, ox: 400 + i * (totalW / diff), range: ri(80, 160), t: Math.random() * Math.PI * 2, dir: Math.random() < 0.5 ? "h" : "v" });
+    }
+  }
+  platforms.forEach(p => {
+    if (p.type === "g" && Math.random() < Math.min(0.1 + diff * 0.07, 0.6) && p.w > TILE) {
+      for (let i = 0; i < ri(1, Math.min(3, Math.floor(p.w / TILE))); i++)
+        spikes.push({ x: p.x + rng(10, p.w - 30), y: p.y - 20, w: 16, h: 20 });
+    }
+  });
+  for (let i = 0; i < 8 + diff * 2; i++)
+    coins.push({ x: 120 + i * (totalW / (8 + diff * 2)), y: gY - ri(2, 5) * TILE, w: 18, h: 18, taken: false });
+  return { platforms, spikes, coins, movingPlats, goal: { x: totalW - 80, y: gY - 80, w: 36, h: 80 }, totalW };
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   DRAW SCENE HELPERS
+═══════════════════════════════════════════════════════════════ */
+function drawBG(ctx, camX) {
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, GW, GH);
+  ctx.strokeStyle = C.grid; ctx.lineWidth = 0.8;
+  const ox = (-camX) % 60;
+  for (let gx = ox; gx < GW; gx += 60) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, GH); ctx.stroke(); }
+  for (let gy = 0; gy < GH; gy += 60) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(GW, gy); ctx.stroke(); }
+}
+function drawPlatform(ctx, p, camX) {
+  const px = p.x - camX;
+  if (px + p.w < -10 || px > GW + 10) return;
+  ctx.fillStyle = C.plat; ctx.fillRect(px, p.y, p.w, p.h);
+  ctx.strokeStyle = C.platEdge; ctx.lineWidth = 1.5; ctx.strokeRect(px, p.y, p.w, p.h);
+  ctx.fillStyle = C.platTop; ctx.fillRect(px, p.y, p.w, 3);
+}
+function drawSpike(ctx, sp, camX) {
+  const sx = sp.x - camX;
+  if (sx + sp.w < -5 || sx > GW + 5) return;
+  ctx.save(); ctx.shadowColor = C.spikeGlow; ctx.shadowBlur = 10; ctx.fillStyle = C.spike;
+  ctx.beginPath(); ctx.moveTo(sx + sp.w / 2, sp.y); ctx.lineTo(sx + sp.w, sp.y + sp.h); ctx.lineTo(sx, sp.y + sp.h); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function drawCoin(ctx, coin, camX, t) {
+  if (coin.taken) return;
+  const cx = coin.x - camX;
+  if (cx < -20 || cx > GW + 20) return;
+  const bob = Math.sin(t / 400 + coin.x * 0.05) * 4;
+  ctx.save(); ctx.shadowColor = C.coinGlow; ctx.shadowBlur = 14; ctx.fillStyle = C.coin;
+  ctx.beginPath(); ctx.arc(cx + 9, coin.y + 9 + bob, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,200,0.6)"; ctx.beginPath(); ctx.arc(cx + 6, coin.y + 6 + bob, 3, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+}
+function drawGoal(ctx, goal, camX, t) {
+  const gx = goal.x - camX;
+  if (gx < -50 || gx > GW + 50) return;
+  const pulse = Math.sin(t / 300) * 0.3 + 0.7;
+  ctx.save(); ctx.shadowColor = C.goalGlow; ctx.shadowBlur = 20 * pulse;
+  ctx.fillStyle = `rgba(0,255,153,${pulse})`; ctx.fillRect(gx, goal.y, goal.w, goal.h); ctx.restore();
+  ctx.fillStyle = "#fff"; ctx.font = "bold 8px monospace"; ctx.fillText("END", gx - 2, goal.y - 5);
+}
+function drawHUD(ctx, d) {
+  ctx.fillStyle = "rgba(0,0,0,0.65)"; ctx.fillRect(0, 0, GW, 38);
+  ctx.font = "9px 'Press Start 2P', monospace";
+  ctx.fillStyle = C.gold; ctx.fillText(`🪙 ${d.coins}`, 10, 24);
+  ctx.fillStyle = "#00eeff"; ctx.fillText(`★ ${d.score}`, 130, 24);
+  if (d.level != null) { ctx.fillStyle = C.purple; ctx.fillText(`LVL ${d.level}`, 290, 24); }
+  if (d.lives != null) { ctx.fillStyle = C.red; ctx.fillText(`♥ ${d.lives}`, 430, 24); }
+  if (d.roomLabel) { ctx.fillStyle = C.green; ctx.fillText(d.roomLabel, GW - 200, 24); }
+}
+function drawParticles(ctx, particles, camX) {
+  for (const p of particles) { ctx.globalAlpha = p.life; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x - camX, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
+  ctx.globalAlpha = 1;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   ROOT
+═══════════════════════════════════════════════════════════════ */
+export default function OttoObby() {
+  const [screen, setScreen] = useState("menu");
+  const [coins, setCoins] = useState(0);
+  const [points, setPoints] = useState(0);
+  const [playerName, setPlayerName] = useState("");
+  const [cosmetics, setCosmetics] = useState(DEFAULT_COSMETICS);
+  const [owned, setOwned] = useState({ bodies:["b0"], eyes:["e0"], mouths:["m0"] });
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const load = async (k, fb) => { try { const v = await window.storage.get(k); return v ? JSON.parse(v.value) : fb; } catch { return fb; } };
+        setCoins(await load("obby_coins", 0));
+        setPoints(await load("obby_points", 0));
+        setPlayerName(await load("obby_name", ""));
+        setCosmetics(await load("obby_cosmetics", DEFAULT_COSMETICS));
+        setOwned(await load("obby_owned", { bodies:["b0"], eyes:["e0"], mouths:["m0"] }));
+      } catch {}
+    })();
+  }, []);
+
+  const save = async (key, val) => { try { await window.storage.set(key, JSON.stringify(val)); } catch {} };
+  const saveCoins = (v) => { setCoins(v); save("obby_coins", v); };
+  const savePoints = (v) => { setPoints(v); save("obby_points", v); };
+  const saveName = (v) => { setPlayerName(v); save("obby_name", v); };
+  const saveCosmetics = (v) => { setCosmetics(v); save("obby_cosmetics", v); };
+  const saveOwned = (v) => { setOwned(v); save("obby_owned", v); };
+
+  const props = { coins, points, playerName, cosmetics, owned, saveCoins, savePoints, saveName, saveCosmetics, saveOwned, onBack: () => setScreen("menu") };
+
+  return (
+    <div style={{ background: C.bg, display:"inline-block" }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+        * { box-sizing:border-box; }
+        @keyframes floatY { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+        @keyframes glowPulse { 0%,100%{opacity:1;filter:drop-shadow(0 0 8px currentColor)} 50%{opacity:0.65;filter:drop-shadow(0 0 2px currentColor)} }
+        button:hover { filter:brightness(1.3); transform:scale(1.04); }
+      `}</style>
+      {screen === "menu"   && <Menu {...props} onNav={setScreen} />}
+      {screen === "solo"   && <SoloGame {...props} />}
+      {screen === "online" && <OnlineHub {...props} />}
+      {screen === "shop"   && <Shop {...props} />}
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   MENU
+═══════════════════════════════════════════════════════════════ */
+function Menu({ onNav, coins, points, playerName, cosmetics, saveName }) {
+  const [editName, setEditName] = useState(false);
+  const [nameInput, setNameInput] = useState(playerName);
+  const previewRef = useRef(null);
+
+  useEffect(() => {
+    const c = previewRef.current; if (!c) return;
+    const ctx = c.getContext("2d");
+    let raf;
+    const draw = (t) => {
+      raf = requestAnimationFrame(draw);
+      ctx.clearRect(0, 0, 80, 80);
+      // glow bg
+      const body = BODIES.find(b => b.id === cosmetics.body) || BODIES[0];
+      ctx.save(); ctx.shadowColor = body.glow; ctx.shadowBlur = 20;
+      ctx.fillStyle = "transparent"; ctx.fillRect(0, 0, 80, 80); ctx.restore();
+      drawCharacter(ctx, 27, 24, cosmetics, 0, t);
+    };
+    draw(0);
+    return () => cancelAnimationFrame(raf);
+  }, [cosmetics]);
+
+  const starsRef = useRef(null);
+  useEffect(() => {
+    const c = starsRef.current; if (!c) return;
+    const ctx = c.getContext("2d");
+    const stars = Array.from({length:180}, () => ({ x:Math.random()*GW, y:Math.random()*(GH+60), r:Math.random()*1.8, tw:Math.random()*Math.PI*2 }));
+    let raf;
+    const draw = (t) => {
+      raf = requestAnimationFrame(draw);
+      ctx.fillStyle = C.bg; ctx.fillRect(0, 0, GW, GH + 60);
+      stars.forEach(s => {
+        ctx.globalAlpha = 0.3 + Math.sin(t/1000 + s.tw) * 0.3;
+        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+    };
+    draw(0);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  return (
+    <div style={{ position:"relative", width:GW, height:GH+60, fontFamily:"'Press Start 2P', monospace", color:C.text, overflow:"hidden" }}>
+      <canvas ref={starsRef} width={GW} height={GH+60} style={{ position:"absolute", inset:0 }} />
+      <div style={{ position:"absolute", inset:0, background:"repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.06) 2px,rgba(0,0,0,0.06) 4px)", pointerEvents:"none" }} />
+
+      <div style={{ position:"absolute", inset:0, display:"flex", alignItems:"center", justifyContent:"center", gap:60 }}>
+        {/* Left: title + buttons */}
+        <div style={{ display:"flex", flexDirection:"column", alignItems:"center" }}>
+          <div style={{ fontSize:32, color:C.gold, animation:"glowPulse 2.5s infinite", letterSpacing:6, marginBottom:4 }}>OBBY</div>
+          <div style={{ fontSize:9, color:"#00eeff", letterSpacing:7, marginBottom:24 }}>PLATFORM DASH</div>
+          <div style={{ fontSize:8, marginBottom:18, display:"flex", gap:24 }}>
+            <span style={{ color:C.gold }}>🪙 {coins}</span>
+            <span style={{ color:"#00eeff" }}>⭐ {points}</span>
+          </div>
+          <button onClick={() => onNav("solo")} style={BS("#00eeff")}>▶ SOLO MODE</button>
+          <button onClick={() => onNav("online")} style={BS(C.green)}>🌐 ONLINE</button>
+          <button onClick={() => onNav("shop")} style={BS(C.gold)}>🏪 SHOP</button>
+          <div style={{ marginTop:16, fontSize:7, color:C.dim }}>A/D MOVE · SPACE JUMP</div>
+        </div>
+
+        {/* Right: character preview */}
+        <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:10 }}>
+          <div style={{ fontSize:8, color:C.dim, marginBottom:4 }}>YOUR CHARACTER</div>
+          <div style={{ border:`2px solid ${C.dim}`, padding:12, background:"rgba(10,10,40,0.8)", display:"flex", flexDirection:"column", alignItems:"center", gap:8 }}>
+            <canvas ref={previewRef} width={80} height={80} style={{ imageRendering:"pixelated" }} />
+            {editName ? (
+              <div style={{ display:"flex", gap:6 }}>
+                <input value={nameInput} onChange={e => setNameInput(e.target.value.slice(0,12).toUpperCase())}
+                  style={{ background:"transparent", border:`1px solid #00eeff`, color:"#00eeff", fontFamily:"inherit", fontSize:8, padding:"4px 8px", outline:"none", width:90 }}
+                  onKeyDown={e => { if (e.key==="Enter") { saveName(nameInput||"PLAYER"); setEditName(false); } }} autoFocus />
+                <button onClick={() => { saveName(nameInput||"PLAYER"); setEditName(false); }} style={BS(C.green, true)}>OK</button>
+              </div>
+            ) : (
+              <div style={{ display:"flex", gap:8, alignItems:"center" }}>
+                <span style={{ fontSize:9, color:"#00eeff" }}>{playerName||"???"}</span>
+                <button onClick={() => { setNameInput(playerName); setEditName(true); }} style={BS(C.dim, true)}>✏</button>
+              </div>
+            )}
+          </div>
+          <button onClick={() => onNav("shop")} style={{ ...BS(C.purple, true), fontSize:7 }}>CUSTOMIZE ▶</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   INFINITE LOOP WORLD — chunk-based endless runner
+   Difficulty ramps every ZONE_LEN units. Much harder scaling.
+═══════════════════════════════════════════════════════════════ */
+const CHUNK_W = GW * 1.5;
+const ZONE_LEN = 1200; // shorter zones = faster ramp
+
+function genChunk(worldX, diff) {
+  const platforms = [], spikes = [], coins = [], movingPlats = [], hazards = [];
+  const gY = GH - TILE;
+
+  // Scaling values — get brutal fast
+  const spikeChance  = Math.min(0.15 + diff * 0.08, 0.90);
+  const gapProb      = Math.min(0.12 + diff * 0.06, 0.70);
+  const maxGapTiles  = Math.min(2 + Math.floor(diff * 0.6), 6);
+  const minSegTiles  = Math.max(5 - Math.floor(diff * 0.3), 2);
+  const maxSegTiles  = Math.max(7 - Math.floor(diff * 0.25), 3);
+  const floatCount   = Math.min(3 + diff * 2, 20);
+  const platShrink   = Math.max(1, Math.floor(diff * 0.4)); // floaters get narrower
+  const spikeCluster = Math.min(1 + Math.floor(diff * 0.4), 5); // spikes per cluster
+
+  // ── Ground segments ──
+  let x = worldX;
+  const endX = worldX + CHUNK_W;
+  while (x < endX) {
+    const segW = ri(minSegTiles, maxSegTiles) * TILE;
+    platforms.push({ x, y: gY, w: segW, h: TILE, type: "g" });
+
+    // Spike clusters on ground — denser at higher diff
+    if (Math.random() < spikeChance) {
+      const cnt = ri(1, spikeCluster);
+      for (let i = 0; i < cnt; i++) {
+        const sx = x + rng(10, Math.max(12, segW - 28));
+        if (sx + 20 < x + segW) spikes.push({ x: sx, y: gY - 20, w: 16, h: 20 });
+      }
+    }
+
+    // Double-spike rows at high diff
+    if (diff >= 5 && Math.random() < 0.3) {
+      const sx2 = x + rng(10, segW - 44);
+      if (sx2 + 36 < x + segW) {
+        spikes.push({ x: sx2, y: gY - 20, w: 16, h: 20 });
+        spikes.push({ x: sx2 + 20, y: gY - 20, w: 16, h: 20 });
+      }
+    }
+
+    x += segW;
+    if (Math.random() < gapProb) x += ri(1, maxGapTiles) * TILE;
+  }
+
+  // ── Floating platforms — narrower and spikier at higher diff ──
+  for (let i = 0; i < floatCount; i++) {
+    const fx = worldX + (i + 0.5) * (CHUNK_W / floatCount) + rng(-40, 40);
+    const fy = gY - ri(2, 5) * TILE;
+    const fw = Math.max(TILE, ri(Math.max(2, 3 - platShrink), Math.max(3, 5 - platShrink)) * TILE);
+    platforms.push({ x: fx, y: fy, w: fw, h: 10, type: "f" });
+
+    // Spikes on floaters — more common at high diff
+    if (Math.random() < spikeChance * 0.7) {
+      const cnt2 = ri(1, Math.min(spikeCluster, Math.floor(fw / TILE)));
+      for (let j = 0; j < cnt2; j++) {
+        const sx3 = fx + rng(4, fw - 20);
+        spikes.push({ x: sx3, y: fy - 20, w: 16, h: 20 });
+      }
+    }
+  }
+
+  // ── Moving platforms — more, faster, and vertical combos ──
+  if (diff >= 1) {
+    const mvCount = Math.min(1 + Math.floor(diff * 1.8), 10);
+    for (let i = 0; i < mvCount; i++) {
+      const mx2 = worldX + (i + 1) * (CHUNK_W / (mvCount + 1));
+      const my2 = gY - ri(2, 4) * TILE;
+      const range = ri(60 + diff * 10, 180 + diff * 15);
+      const speed = 0.025 + diff * 0.008;
+      const dir = diff >= 4 && Math.random() < 0.4 ? "v" : "h";
+      movingPlats.push({
+        x: mx2, y: my2, w: Math.max(TILE, ri(2, 4) * TILE - platShrink * TILE), h: 10,
+        ox: mx2, range, t: rng(0, Math.PI * 2), dir, baseY: my2, speed,
+      });
+
+      // Spikes on moving platforms at very high diff
+      if (diff >= 6 && Math.random() < 0.4) {
+        const mp = movingPlats[movingPlats.length - 1];
+        if (mp.w > TILE) spikes.push({ x: mp.ox + mp.w / 2 - 8, y: my2 - 20, w: 16, h: 20, moving: true });
+      }
+    }
+  }
+
+  // ── Hazard zones (lava pits) — from diff 3 ──
+  if (diff >= 3) {
+    const hazardCount = Math.floor(diff * 0.5);
+    for (let i = 0; i < hazardCount; i++) {
+      const hx = worldX + rng(100, CHUNK_W - 100);
+      hazards.push({ x: hx, y: gY - 4, w: ri(2, 4) * TILE, h: 4, type: "lava" });
+    }
+  }
+
+  // ── Coins — fewer at high diff (reward for risk) ──
+  const coinChance = Math.max(0.2, 0.6 - diff * 0.04);
+  const allP = [...platforms, ...movingPlats];
+  for (const p of allP) {
+    if (Math.random() < coinChance) {
+      coins.push({ x: p.x + p.w / 2 - 9, y: p.y - 28, w: 18, h: 18, taken: false });
+    }
+  }
+
+  return { platforms, spikes, coins, movingPlats, hazards, endX: worldX + CHUNK_W };
+}
+
+function initWorld() {
+  const gY = GH - TILE;
+  const seed = { platforms: [{ x: 0, y: gY, w: CHUNK_W * 0.35, h: TILE, type: "g" }], spikes: [], coins: [], movingPlats: [], hazards: [] };
+  const c1 = genChunk(CHUNK_W * 0.35, 0);
+  return {
+    platforms:  [...seed.platforms,  ...c1.platforms],
+    spikes:     [...seed.spikes,     ...c1.spikes],
+    coins:      [...seed.coins,      ...c1.coins],
+    movingPlats:[...seed.movingPlats,...c1.movingPlats],
+    hazards:    [...seed.hazards,    ...c1.hazards],
+    genFrontier: c1.endX,
+  };
+}
+
+/* ─── SOLO GAME ─────────────────────────────────────────────── */
+function SoloGame({ coins, points, playerName, cosmetics, saveCoins, savePoints, onBack }) {
+  const canvasRef = useRef(null);
+  const S = useRef(null);
+  const keys = useRef({});
+  const raf = useRef(null);
+  const [gameOver, setGameOver] = useState(false);
+  const [finalStats, setFinalStats] = useState(null);
+  const [uiData, setUiData] = useState({ score: 0, zone: 1, coins: 0, dist: 0 });
+
+  const startRun = useCallback(() => {
+    const world = initWorld();
+    S.current = {
+      p: { x: 60, y: GH - TILE - PH - 2, vx: 0, vy: 0, grounded: false, inv: 0 },
+      cam: 0, world, score: 0, coinsGot: 0,
+      dist: 0, zone: 1, particles: [], t: 0, dead: false,
+      deathFlash: 0,
+    };
+    setGameOver(false); setFinalStats(null);
+    setUiData({ score: 0, zone: 1, coins: 0, dist: 0 });
+  }, []);
+
+  useEffect(() => { startRun(); }, [startRun]);
+
+  useEffect(() => {
+    const dn = e => { keys.current[e.code] = true; if (["Space","ArrowUp","ArrowLeft","ArrowRight"].includes(e.code)) e.preventDefault(); };
+    const up = e => { keys.current[e.code] = false; };
+    window.addEventListener("keydown", dn); window.addEventListener("keyup", up);
+    return () => { window.removeEventListener("keydown", dn); window.removeEventListener("keyup", up); };
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current; if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    let prev = 0;
+
+    const tick = (ts) => {
+      raf.current = requestAnimationFrame(tick);
+      const dt = Math.min((ts - prev) / 16.67, 3); prev = ts;
+      const gs = S.current; if (!gs || gs.dead) return;
+      gs.t += dt;
+
+      const p = gs.p;
+      const K = keys.current;
+      const zone = gs.zone;
+      const diff = zone - 1;
+
+      // Moving platforms — speed grows with zone
+      gs.world.movingPlats.forEach(mp => {
+        const spd = (mp.speed || 0.025) + diff * 0.008;
+        mp.t += spd * dt;
+        if (mp.dir === "h") mp.x = mp.ox + Math.sin(mp.t) * mp.range;
+        else mp.y = mp.baseY + Math.sin(mp.t) * 50;
+      });
+
+      // Player speed — ramps hard: zone 1=4, zone 5=6.5, zone 10=9+
+      const moveSpd = (4.0 + diff * 0.55) * dt;
+      if (K["KeyA"] || K["ArrowLeft"]) p.vx = -moveSpd;
+      else if (K["KeyD"] || K["ArrowRight"]) p.vx = moveSpd;
+      else p.vx *= 0.76;
+
+      // Jump — GRAVITY also increases slightly so you fall faster = more threat
+      const gravScale = 1 + diff * 0.04;
+      if ((K["Space"] || K["KeyW"] || K["ArrowUp"]) && p.grounded) {
+        p.vy = JUMP; p.grounded = false;
+        burst(gs.particles, p.x + PW / 2, p.y + PH, "#00eeff", 5);
+      }
+      p.vy = Math.min(p.vy + GRAVITY * gravScale * dt, 24);
+      p.x += p.vx;
+      p.y += p.vy * dt;
+      p.grounded = false;
+
+      // Platform collision
+      const allPlats = [...gs.world.platforms, ...gs.world.movingPlats];
+      for (const pl of allPlats) {
+        if (p.x + PW > pl.x && p.x < pl.x + pl.w && p.vy >= 0 && p.y + PH > pl.y && p.y + PH < pl.y + pl.h + 16) {
+          p.y = pl.y - PH; p.vy = 0; p.grounded = true;
+        }
+      }
+
+      // Camera wall — can't go back
+      if (p.x < gs.cam) p.x = gs.cam;
+
+      // Fall death
+      if (p.y > GH + 80) { die(gs); return; }
+
+      // Spike / hazard death
+      if (p.inv <= 0) {
+        for (const sp of gs.world.spikes) {
+          if (rectHit({ x: p.x + 3, y: p.y + 3, w: PW - 6, h: PH - 4 }, sp)) { die(gs); return; }
+        }
+        // Lava hazards
+        for (const hz of (gs.world.hazards || [])) {
+          if (rectHit({ x: p.x, y: p.y, w: PW, h: PH }, hz)) { die(gs); return; }
+        }
+      }
+      if (p.inv > 0) p.inv -= dt;
+
+      // Coins
+      for (const c of gs.world.coins) {
+        if (!c.taken && rectHit({ x: p.x, y: p.y, w: PW, h: PH }, c)) {
+          c.taken = true; gs.coinsGot++;
+          burst(gs.particles, c.x + 9, c.y + 9, C.gold, 5);
+        }
+      }
+
+      // Distance / zone
+      if (p.x > gs.dist) gs.dist = p.x;
+      const newZone = Math.floor(gs.dist / ZONE_LEN) + 1;
+      if (newZone > gs.zone) {
+        gs.zone = newZone;
+        for (let i = 0; i < 3; i++) burst(gs.particles, p.x + PW / 2, p.y - 20 * i, C.purple, 12);
+      }
+
+      // Score: distance × zone² (exponential so high zones reward massively)
+      gs.score = Math.floor(gs.dist / 10) * (zone * zone) + gs.coinsGot * 15;
+
+      // Camera
+      const targetCam = p.x - GW / 3;
+      if (targetCam > gs.cam) gs.cam = targetCam;
+
+      // Cull + generate
+      const cullX = gs.cam - 200;
+      gs.world.platforms   = gs.world.platforms.filter(o => o.x + o.w > cullX);
+      gs.world.spikes      = gs.world.spikes.filter(o => o.x + o.w > cullX);
+      gs.world.coins       = gs.world.coins.filter(o => o.x > cullX);
+      gs.world.movingPlats = gs.world.movingPlats.filter(o => o.x + o.w > cullX);
+      gs.world.hazards     = (gs.world.hazards || []).filter(o => o.x + o.w > cullX);
+
+      while (gs.world.genFrontier < gs.cam + GW * 3.5) {
+        const chunkDiff = Math.floor(gs.world.genFrontier / ZONE_LEN);
+        const chunk = genChunk(gs.world.genFrontier, chunkDiff);
+        gs.world.platforms   = [...gs.world.platforms,   ...chunk.platforms];
+        gs.world.spikes      = [...gs.world.spikes,      ...chunk.spikes];
+        gs.world.coins       = [...gs.world.coins,       ...chunk.coins];
+        gs.world.movingPlats = [...gs.world.movingPlats, ...chunk.movingPlats];
+        gs.world.hazards     = [...(gs.world.hazards||[]), ...(chunk.hazards||[])];
+        gs.world.genFrontier = chunk.endX;
+      }
+
+      // Particles
+      gs.particles = gs.particles.filter(pt => pt.life > 0);
+      gs.particles.forEach(pt => { pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 0.25 * dt; pt.life -= 0.025 * dt; });
+
+      // ── RENDER ──
+      // Sky: blue → purple → deep red as zones increase
+      const skyR = Math.min(5 + diff * 10, 90);
+      const skyG = Math.max(2, 14 - diff * 3);
+      const skyB = Math.max(8, 30 - diff * 4);
+      ctx.fillStyle = `rgb(${skyR},${skyG},${skyB})`;
+      ctx.fillRect(0, 0, GW, GH);
+
+      // Grid
+      const gridA = Math.max(0.1, 0.3 - diff * 0.02);
+      ctx.strokeStyle = `rgba(${40 + diff * 6},20,${60 + diff * 5},${gridA})`;
+      ctx.lineWidth = 0.8;
+      const ox = (-gs.cam) % 60;
+      for (let gx2 = ox; gx2 < GW; gx2 += 60) { ctx.beginPath(); ctx.moveTo(gx2,0); ctx.lineTo(gx2,GH); ctx.stroke(); }
+      for (let gy2 = 0; gy2 < GH; gy2 += 60) { ctx.beginPath(); ctx.moveTo(0,gy2); ctx.lineTo(GW,gy2); ctx.stroke(); }
+
+      // Platform hue shifts: blue → orange → red
+      const zoneHue = Math.max(0, 240 - diff * 28);
+      const platEdgeCol = `hsl(${zoneHue}, 85%, 55%)`;
+
+      for (const pl of allPlats) {
+        const px2 = pl.x - gs.cam;
+        if (px2 + pl.w < -10 || px2 > GW + 10) continue;
+        ctx.fillStyle = "#0e0e25"; ctx.fillRect(px2, pl.y, pl.w, pl.h);
+        ctx.strokeStyle = platEdgeCol; ctx.lineWidth = 1.5; ctx.strokeRect(px2, pl.y, pl.w, pl.h);
+        ctx.fillStyle = `${platEdgeCol}60`; ctx.fillRect(px2, pl.y, pl.w, 3);
+      }
+
+      // Lava hazards
+      for (const hz of (gs.world.hazards || [])) {
+        const hx2 = hz.x - gs.cam;
+        if (hx2 > GW + 10 || hx2 + hz.w < -10) continue;
+        const lavaFlicker = 0.6 + Math.sin(gs.t / 8 + hz.x) * 0.4;
+        ctx.save();
+        ctx.shadowColor = "rgba(255,80,0,0.8)"; ctx.shadowBlur = 12;
+        ctx.fillStyle = `rgba(255,${Math.floor(60 * lavaFlicker)},0,0.9)`;
+        ctx.fillRect(hx2, hz.y, hz.w, hz.h);
+        ctx.restore();
+      }
+
+      gs.world.spikes.forEach(sp => drawSpike(ctx, sp, gs.cam));
+      gs.world.coins.forEach(c => drawCoin(ctx, c, gs.cam, ts));
+      drawCharacter(ctx, p.x - gs.cam, p.y, cosmetics, p.inv, gs.t);
+      drawParticles(ctx, gs.particles, gs.cam);
+
+      // HUD
+      const zoneCol = `hsl(${Math.max(0, 300 - diff * 30)}, 90%, 60%)`;
+      ctx.fillStyle = "rgba(0,0,0,0.72)"; ctx.fillRect(0, 0, GW, 42);
+      ctx.font = "9px 'Press Start 2P', monospace";
+      ctx.fillStyle = zoneCol; ctx.fillText(`ZONE ${zone}`, 10, 26);
+      ctx.fillStyle = "#00eeff"; ctx.fillText(`${Math.floor(gs.dist / 10)}m`, 130, 26);
+      ctx.fillStyle = C.gold; ctx.fillText(`🪙 ${gs.coinsGot}`, 250, 26);
+      ctx.fillStyle = C.purple; ctx.fillText(`★ ${gs.score}`, 390, 26);
+
+      // Zone progress bar
+      const prog = (gs.dist % ZONE_LEN) / ZONE_LEN;
+      ctx.fillStyle = "rgba(255,255,255,0.08)"; ctx.fillRect(GW - 175, 8, 165, 10);
+      ctx.fillStyle = zoneCol; ctx.fillRect(GW - 175, 8, 165 * prog, 10);
+      ctx.fillStyle = "#fff6"; ctx.font = "6px 'Press Start 2P', monospace";
+      ctx.fillText("NEXT ZONE", GW - 175, 30);
+
+      // Speed indicator
+      const speedLabel = diff >= 8 ? "MAX SPEED!" : diff >= 5 ? "INSANE" : diff >= 3 ? "FAST" : diff >= 1 ? "NORMAL" : "EASY";
+      const speedCol = diff >= 8 ? C.red : diff >= 5 ? "#ff8800" : diff >= 3 ? C.gold : "#00eeff";
+      ctx.fillStyle = speedCol; ctx.font = "7px 'Press Start 2P', monospace";
+      ctx.fillText(speedLabel, GW - 175, 42);
+
+      setUiData({ score: gs.score, zone, coins: gs.coinsGot, dist: Math.floor(gs.dist / 10) });
+    };
+
+    const die = (gs) => {
+      gs.dead = true;
+      for (let i = 0; i < 4; i++) burst(gs.particles, gs.p.x + PW/2, gs.p.y + PH/2, C.red, 15);
+      const stats = { score: gs.score, dist: Math.floor(gs.dist / 10), zone: gs.zone, coinsGot: gs.coinsGot };
+      saveCoins(coins + gs.coinsGot);
+      savePoints(points + gs.score);
+      setFinalStats(stats);
+      setGameOver(true);
+    };
+
+    raf.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf.current);
+  }, [coins, points, cosmetics, saveCoins, savePoints]);
+
+  const flavorText = (stats) => {
+    if (!stats) return "";
+    if (stats.zone >= 12) return "👑 GODLIKE!!!";
+    if (stats.zone >= 9)  return "🔥 LEGENDARY!";
+    if (stats.zone >= 7)  return "⚡ INSANE RUN!";
+    if (stats.zone >= 5)  return "💪 AMAZING!";
+    if (stats.zone >= 3)  return "👍 NICE RUN!";
+    if (stats.zone >= 2)  return "😅 GETTING THERE";
+    return "💀 BRUTAL OUT THERE";
+  };
+
+  return (
+    <div style={{ fontFamily: "'Press Start 2P', monospace", display: "flex", flexDirection: "column", alignItems: "center" }}>
+      <div style={{ position: "relative" }}>
+        <canvas ref={canvasRef} width={GW} height={GH}
+          style={{ display: "block", border: `2px solid ${C.blue}`, boxShadow: `0 0 30px ${C.blue}44` }} />
+        {gameOver && finalStats && (
+          <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,5,0.93)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8 }}>
+            <div style={{ fontSize: 20, color: C.red, animation: "glowPulse 1.2s infinite", marginBottom: 4 }}>✗ YOU DIED</div>
+            <div style={{ fontSize: 10, color: C.purple, marginBottom: 12 }}>{flavorText(finalStats)}</div>
+            <div style={{ border: `2px solid #2a2a60`, padding: "14px 30px", background: "#080820", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px 30px", marginBottom: 12 }}>
+              {[["DISTANCE",`${finalStats.dist}m`],["ZONE",`${finalStats.zone}`],["COINS",`+${finalStats.coinsGot}`],["SCORE",`${finalStats.score}`]].map(([l,v])=>(
+                <div key={l} style={{ textAlign:"center" }}>
+                  <div style={{ fontSize:7, color:C.dim, marginBottom:4 }}>{l}</div>
+                  <div style={{ fontSize:14, color:C.gold }}>{v}</div>
+                </div>
+              ))}
+            </div>
+            <button onClick={startRun} style={BS("#00eeff")}>▶ RUN AGAIN</button>
+            <button onClick={onBack} style={BS(C.blue, true)}>← MENU</button>
+          </div>
+        )}
+      </div>
+      <div style={{ display:"flex", alignItems:"center", gap:20, padding:"8px 0" }}>
+        <button onClick={onBack} style={BS(C.blue, true)}>← MENU</button>
+        <span style={{ color:C.dim, fontSize:7 }}>A/D MOVE · SPACE JUMP · SURVIVE AS LONG AS POSSIBLE</span>
+      </div>
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   ONLINE HUB
+═══════════════════════════════════════════════════════════════ */
+function OnlineHub({ coins, points, playerName, cosmetics, saveCoins, savePoints, saveName, onBack }) {
+  const [sub, setSub] = useState("hub");
+  const [joinCode, setJoinCode] = useState("");
+  const [roomCode, setRoomCode] = useState(null);
+  const [isHost, setIsHost] = useState(false);
+  const [nameInput, setNameInput] = useState(playerName||"");
+  const [nameSet, setNameSet] = useState(!!playerName);
+
+  if (!nameSet) return (
+    <div style={{ width:GW, height:GH+50, background:C.bg, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", fontFamily:"'Press Start 2P', monospace", color:C.text }}>
+      <div style={{ fontSize:12, color:C.green, marginBottom:20, animation:"glowPulse 2s infinite" }}>ONLINE MODE</div>
+      <div style={{ fontSize:8, color:C.dim, marginBottom:14 }}>YOUR NAME:</div>
+      <input value={nameInput} onChange={e=>setNameInput(e.target.value.slice(0,12).toUpperCase())}
+        style={{ background:"transparent", border:`2px solid ${C.green}`, color:C.green, fontFamily:"inherit", fontSize:11, padding:"8px 16px", textAlign:"center", outline:"none", letterSpacing:3, marginBottom:16 }}
+        onKeyDown={e=>{ if(e.key==="Enter"&&nameInput.trim()){ saveName(nameInput.trim()); setNameSet(true); } }} autoFocus />
+      <button onClick={()=>{ if(nameInput.trim()){ saveName(nameInput.trim()); setNameSet(true); } }} style={BS(C.green)}>CONFIRM</button>
+      <button onClick={onBack} style={BS(C.blue, true)}>← BACK</button>
+    </div>
+  );
+
+  if (sub==="room") return <OnlineRoom roomCode={roomCode} isHost={isHost} playerName={playerName} cosmetics={cosmetics} coins={coins} points={points} saveCoins={saveCoins} savePoints={savePoints} onLeave={()=>setSub("hub")} onBack={onBack} />;
+
+  return (
+    <div style={{ width:GW, height:GH+50, background:C.bg, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", fontFamily:"'Press Start 2P', monospace", color:C.text }}>
+      <div style={{ fontSize:13, color:C.green, marginBottom:8, animation:"glowPulse 2s infinite" }}>🌐 ONLINE RACE</div>
+      <div style={{ fontSize:8, color:C.dim, marginBottom:28 }}>FIRST TO FINISH WINS!</div>
+      <div style={{ border:`2px solid ${C.green}`, padding:"16px 28px", marginBottom:20, textAlign:"center" }}>
+        <div style={{ fontSize:8, color:C.dim, marginBottom:12 }}>START A NEW ROOM</div>
+        <button onClick={()=>{ setRoomCode(Math.random().toString(36).slice(2,7).toUpperCase()); setIsHost(true); setSub("room"); }} style={BS(C.green)}>CREATE ROOM</button>
+      </div>
+      <div style={{ border:`2px solid #00eeff`, padding:"16px 28px", textAlign:"center", marginBottom:20 }}>
+        <div style={{ fontSize:8, color:C.dim, marginBottom:10 }}>JOIN WITH CODE</div>
+        <input value={joinCode} onChange={e=>setJoinCode(e.target.value.toUpperCase().slice(0,6))} placeholder="XXXXX"
+          style={{ background:"transparent", border:`2px solid #00eeff`, color:"#00eeff", fontFamily:"inherit", fontSize:12, padding:"6px 12px", textAlign:"center", outline:"none", letterSpacing:4, marginBottom:10, width:120 }}
+          onKeyDown={e=>{ if(e.key==="Enter"&&joinCode.trim()){ setRoomCode(joinCode.trim()); setIsHost(false); setSub("room"); } }} />
+        <br/>
+        <button onClick={()=>{ if(joinCode.trim()){ setRoomCode(joinCode.trim()); setIsHost(false); setSub("room"); } }} style={BS("#00eeff")}>JOIN ROOM</button>
+      </div>
+      <button onClick={onBack} style={BS(C.blue, true)}>← MENU</button>
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   ONLINE ROOM
+═══════════════════════════════════════════════════════════════ */
+function OnlineRoom({ roomCode, isHost, playerName, cosmetics, coins, saveCoins, savePoints, points, onLeave, onBack }) {
+  const [phase, setPhase] = useState("lobby");
+  const [players, setPlayers] = useState([]);
+  const [countdown, setCountdown] = useState(3);
+  const [myRank, setMyRank] = useState(null);
+  const [winner, setWinner] = useState(null);
+  const canvasRef = useRef(null);
+  const S = useRef(null);
+  const keys = useRef({});
+  const raf = useRef(null);
+  const MY_KEY = `room_${roomCode}_p_${playerName}`;
+
+  useEffect(() => {
+    let mounted = true;
+    const reg = async () => { try { await window.storage.set(MY_KEY, JSON.stringify({ name:playerName, x:60, y:GH-TILE-PH-2, finished:false, rank:null, ts:Date.now() }), true); } catch {} };
+    const poll = async () => {
+      if (!mounted) return;
+      try {
+        const sk = await window.storage.list(`room_${roomCode}_p_`, true);
+        const allK = sk?.keys||[];
+        const entries = await Promise.all(allK.map(async k => { try { const v=await window.storage.get(k,true); return v?JSON.parse(v.value):null; } catch{return null;} }));
+        if (mounted) setPlayers(entries.filter(e=>e&&Date.now()-e.ts<8000));
+      } catch {}
+    };
+    reg(); poll();
+    const iv = setInterval(poll, 1500);
+    return () => { mounted=false; clearInterval(iv); };
+  }, [roomCode, playerName, MY_KEY]);
+
+  useEffect(() => {
+    if (phase!=="racing") return;
+    const iv = setInterval(async () => {
+      if (!S.current) return;
+      try { await window.storage.set(MY_KEY, JSON.stringify({ name:playerName, x:S.current.p.x, y:S.current.p.y, finished:S.current.finished, rank:S.current.rank, ts:Date.now() }), true); } catch {}
+    }, 300);
+    return () => clearInterval(iv);
+  }, [phase, MY_KEY, playerName]);
+
+  const startRace = () => {
+    let c = 3; setCountdown(c); setPhase("countdown");
+    const iv = setInterval(() => { c--; setCountdown(c); if (c<=0) { clearInterval(iv); setPhase("racing"); initRace(); } }, 1000);
+  };
+  const initRace = () => {
+    const level = generateLevel(3);
+    S.current = { p:{x:60,y:GH-TILE-PH-2,vx:0,vy:0,grounded:false,inv:0}, cam:0, level, score:0, coinsGot:0, particles:[], t:0, finished:false, rank:null, others:[] };
+  };
+
+  useEffect(() => {
+    if (phase!=="racing") return;
+    const dn = e => { keys.current[e.code]=true; if(["Space","ArrowUp","ArrowLeft","ArrowRight"].includes(e.code)) e.preventDefault(); };
+    const up = e => { keys.current[e.code]=false; };
+    window.addEventListener("keydown",dn); window.addEventListener("keyup",up);
+    return () => { window.removeEventListener("keydown",dn); window.removeEventListener("keyup",up); };
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase!=="racing") return;
+    const canvas = canvasRef.current; if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    let prev=0;
+    const tick = (ts) => {
+      raf.current = requestAnimationFrame(tick);
+      const dt = Math.min((ts-prev)/16.67,3); prev=ts;
+      const gs = S.current; if (!gs) return;
+      gs.t+=dt;
+      gs.level.movingPlats.forEach(mp=>{mp.t+=0.03*dt; mp.x=mp.dir==="h"?mp.ox+Math.sin(mp.t)*mp.range:mp.ox;});
+      if (!gs.finished) {
+        const p=gs.p, K=keys.current, spd=4.0*dt;
+        if (K["KeyA"]||K["ArrowLeft"]) p.vx=-spd; else if (K["KeyD"]||K["ArrowRight"]) p.vx=spd; else p.vx*=0.78;
+        if ((K["Space"]||K["KeyW"]||K["ArrowUp"])&&p.grounded) { p.vy=JUMP; p.grounded=false; }
+        p.vy=Math.min(p.vy+GRAVITY*dt,20); p.x+=p.vx; p.y+=p.vy*dt; p.grounded=false;
+        const all=[...gs.level.platforms,...gs.level.movingPlats];
+        for (const pl of all) if (p.x+PW>pl.x&&p.x<pl.x+pl.w&&p.vy>=0&&p.y+PH>pl.y&&p.y+PH<pl.y+pl.h+14) { p.y=pl.y-PH; p.vy=0; p.grounded=true; }
+        if (p.y>GH+60) { p.x=60; p.y=GH-TILE-PH-2; p.vx=0; p.vy=0; burst(gs.particles,p.x,p.y,C.red,12); }
+        if (p.inv<=0) for (const sp of gs.level.spikes) if (rectHit({x:p.x+4,y:p.y+4,w:PW-8,h:PH-4},sp)) { p.x=60; p.y=GH-TILE-PH-2; p.vx=0; p.vy=0; p.inv=60; burst(gs.particles,p.x,p.y,C.red,12); break; }
+        if (p.inv>0) p.inv-=dt;
+        for (const c of gs.level.coins) if (!c.taken&&rectHit({x:p.x,y:p.y,w:PW,h:PH},c)) { c.taken=true; gs.coinsGot++; gs.score+=15; }
+        if (rectHit({x:p.x,y:p.y,w:PW,h:PH},gs.level.goal)) {
+          gs.finished=true;
+          const fc=players.filter(pp=>pp.finished).length; gs.rank=fc+1;
+          setMyRank(gs.rank);
+          const reward=Math.max(0,(5-gs.rank)*100);
+          saveCoins(coins+gs.coinsGot+reward); savePoints(points+gs.score+reward);
+          if (gs.rank===1) setWinner(playerName);
+          setPhase("finished");
+        }
+        gs.cam=Math.max(0,p.x-GW/3);
+        gs.others=players.filter(pp=>pp.name!==playerName);
+      }
+      gs.particles=gs.particles.filter(pt=>pt.life>0);
+      gs.particles.forEach(pt=>{pt.x+=pt.vx*dt;pt.y+=pt.vy*dt;pt.vy+=0.25*dt;pt.life-=0.025*dt;});
+      drawBG(ctx,gs.cam);
+      [...gs.level.platforms,...gs.level.movingPlats].forEach(pl=>drawPlatform(ctx,pl,gs.cam));
+      gs.level.spikes.forEach(sp=>drawSpike(ctx,sp,gs.cam));
+      gs.level.coins.forEach(c=>drawCoin(ctx,c,gs.cam,ts));
+      drawGoal(ctx,gs.level.goal,gs.cam,ts);
+      gs.others.forEach((op,i)=>drawCharacter(ctx,op.x-gs.cam,op.y,DEFAULT_COSMETICS,0,gs.t));
+      drawCharacter(ctx,gs.p.x-gs.cam,gs.p.y,cosmetics,gs.p.inv,gs.t);
+      drawParticles(ctx,gs.particles,gs.cam);
+      drawHUD(ctx,{coins:gs.coinsGot,score:gs.score,roomLabel:`ROOM: ${roomCode}`});
+      if (gs.level.totalW) {
+        ctx.fillStyle="rgba(0,0,0,0.5)"; ctx.fillRect(0,GH-18,GW,18);
+        const barW=GW-20;
+        const all2=[...gs.others,{name:playerName,x:gs.p.x}];
+        all2.forEach((pp,i)=>{ const bx=10+Math.min(pp.x/gs.level.totalW,1)*barW; ctx.fillStyle=PLAYER_COLORS[i%4]; ctx.fillRect(bx-4,GH-16,8,14); ctx.fillStyle="#fff"; ctx.font="5px monospace"; ctx.fillText(pp.name?.slice(0,4)||"?",bx-8,GH-5); });
+      }
+    };
+    raf.current=requestAnimationFrame(tick);
+    return ()=>cancelAnimationFrame(raf.current);
+  }, [phase, players, coins, points, playerName, roomCode, cosmetics, saveCoins, savePoints]);
+
+  if (phase==="lobby") return (
+    <div style={{ width:GW, height:GH+50, background:C.bg, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", fontFamily:"'Press Start 2P', monospace", color:C.text }}>
+      <div style={{ fontSize:11, color:C.green, marginBottom:6, animation:"glowPulse 2s infinite" }}>ROOM LOBBY</div>
+      <div style={{ border:`3px solid ${C.gold}`, padding:"14px 28px", marginBottom:20, textAlign:"center" }}>
+        <div style={{ fontSize:8, color:C.dim, marginBottom:6 }}>SHARE THIS CODE WITH FRIENDS!</div>
+        <div style={{ fontSize:26, color:C.gold, letterSpacing:10, animation:"glowPulse 2.5s infinite" }}>{roomCode}</div>
+      </div>
+      <div style={{ border:`1px solid ${C.blue}`, padding:"12px 24px", marginBottom:16, minWidth:280, textAlign:"center" }}>
+        <div style={{ fontSize:8, color:C.dim, marginBottom:10 }}>PLAYERS ({players.length})</div>
+        {players.length===0 ? <div style={{ color:C.dim, fontSize:7 }}>Waiting...</div>
+          : players.map((pp,i)=><div key={pp.name} style={{ color:PLAYER_COLORS[i%4], fontSize:9, marginBottom:5 }}>{pp.name===playerName?"▶ ":"  "}{pp.name}{pp.name===playerName?" (YOU)":""}</div>)}
+      </div>
+      {isHost ? <button onClick={startRace} style={BS(C.green)}>▶ START RACE</button>
+              : <div style={{ fontSize:8, color:C.dim, marginBottom:12 }}>Waiting for host...</div>}
+      <div style={{ display:"flex", gap:10, marginTop:10 }}>
+        <button onClick={onLeave} style={BS(C.blue, true)}>← ROOMS</button>
+        <button onClick={onBack} style={BS(C.dim, true)}>MENU</button>
+      </div>
+    </div>
+  );
+
+  if (phase==="countdown") return (
+    <div style={{ width:GW, height:GH+50, background:C.bg, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", fontFamily:"'Press Start 2P', monospace" }}>
+      <div style={{ fontSize:80, color:C.gold, animation:"glowPulse 0.5s infinite" }}>{countdown}</div>
+      <div style={{ fontSize:12, color:C.text, marginTop:16 }}>GET READY!</div>
+    </div>
+  );
+
+  if (phase==="finished") return (
+    <div style={{ width:GW, height:GH+50, background:C.bg, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", fontFamily:"'Press Start 2P', monospace", color:C.text }}>
+      <div style={{ fontSize:18, color:myRank===1?C.gold:"#00eeff", marginBottom:16, animation:"glowPulse 2s infinite" }}>{myRank===1?"🏆 YOU WIN!":myRank?`🏁 RANK #${myRank}`:"🏁 FINISHED!"}</div>
+      {winner && <div style={{ fontSize:9, color:C.gold, marginBottom:20 }}>WINNER: {winner}</div>}
+      <div style={{ fontSize:8, color:C.coin, marginBottom:20 }}>SCORE: {S.current?.score||0} | COINS: +{S.current?.coinsGot||0}</div>
+      <div style={{ display:"flex", gap:8 }}>
+        <button onClick={onLeave} style={BS(C.green)}>NEW ROOM</button>
+        <button onClick={onBack} style={BS(C.blue, true)}>MENU</button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div style={{ fontFamily:"'Press Start 2P', monospace", display:"flex", flexDirection:"column", alignItems:"center" }}>
+      <div style={{ position:"relative" }}>
+        <canvas ref={canvasRef} width={GW} height={GH} style={{ display:"block", border:`2px solid ${C.green}`, boxShadow:`0 0 30px ${C.green}33` }} />
+      </div>
+      <div style={{ padding:"6px 0" }}><span style={{ color:C.dim, fontSize:7 }}>A/D MOVE · SPACE JUMP · RACE TO THE END!</span></div>
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   SHOP  (cosmetics + exchange)
+═══════════════════════════════════════════════════════════════ */
+function Shop({ coins, points, playerName, cosmetics, owned, saveCoins, savePoints, saveCosmetics, saveOwned, onBack }) {
+  const [tab, setTab] = useState("bodies"); // bodies | eyes | mouths | exchange
+  const [preview, setPreview] = useState(cosmetics);
+  const [msg, setMsg] = useState("");
+  const [exchangeAmt, setExchangeAmt] = useState(1);
+  const previewRef = useRef(null);
+  const RATE = 100;
+
+  useEffect(() => { setPreview(cosmetics); }, [cosmetics]);
+
+  useEffect(() => {
+    const c = previewRef.current; if (!c) return;
+    const ctx = c.getContext("2d");
+    let raf;
+    const draw = (t) => {
+      raf = requestAnimationFrame(draw);
+      ctx.clearRect(0,0,100,100);
+      ctx.fillStyle = "#0a0a20"; ctx.fillRect(0,0,100,100);
+      // grid dots
+      ctx.fillStyle="#1a1a40";
+      for(let gx=10;gx<100;gx+=20) for(let gy=10;gy<100;gy+=20) { ctx.beginPath(); ctx.arc(gx,gy,1,0,Math.PI*2); ctx.fill(); }
+      drawCharacter(ctx, 37, 30, preview, 0, t);
+    };
+    draw(0);
+    return () => cancelAnimationFrame(raf);
+  }, [preview]);
+
+  const buy = (type, item) => {
+    if (coins < item.price) { flash("✗ NOT ENOUGH COINS!"); return; }
+    const newOwned = { ...owned, [type]: [...(owned[type]||[]), item.id] };
+    saveOwned(newOwned); saveCoins(coins - item.price);
+    flash(`✓ BOUGHT ${item.name}!`);
+  };
+
+  const equip = (type, id) => {
+    const key = type === "bodies" ? "body" : type === "eyes" ? "eyes" : "mouth";
+    const newC = { ...preview, [key]: id };
+    setPreview(newC); saveCosmetics(newC);
+    flash(`✓ EQUIPPED!`);
+  };
+
+  const flash = (m) => { setMsg(m); setTimeout(()=>setMsg(""),2000); };
+
+  const renderItems = (type, catalogue) => catalogue.map(item => {
+    const ownedList = owned[type] || [];
+    const isOwned = ownedList.includes(item.id);
+    const cosKey = type === "bodies" ? "body" : type === "eyes" ? "eyes" : "mouth";
+    const isEquipped = preview[cosKey] === item.id;
+
+    // Mini preview canvas for each item
+    const itemPreview = { ...DEFAULT_COSMETICS };
+    if (type==="bodies") itemPreview.body = item.id;
+    else if (type==="eyes") { itemPreview.body = preview.body; itemPreview.eyes = item.id; }
+    else { itemPreview.body = preview.body; itemPreview.mouth = item.id; }
+
+    return (
+      <ItemCard key={item.id} item={item} isOwned={isOwned} isEquipped={isEquipped}
+        cosmetics={itemPreview} onBuy={()=>buy(type, item)} onEquip={()=>equip(type, item.id)}
+        onHover={()=>{ if(isOwned){ const k=type==="bodies"?"body":type==="eyes"?"eyes":"mouth"; setPreview(p=>({...p,[k]:item.id})); } }} />
+    );
+  });
+
+  const tabs = [["bodies","BODY"],["eyes","EYES"],["mouths","MOUTH"],["exchange","💱 TRADE"]];
+
+  return (
+    <div style={{ width:GW+160, background:C.bg, fontFamily:"'Press Start 2P', monospace", color:C.text, display:"flex", minHeight:GH+60 }}>
+      {/* Left: preview + stats */}
+      <div style={{ width:180, borderRight:`2px solid #1a1a50`, display:"flex", flexDirection:"column", alignItems:"center", padding:"20px 10px", gap:12, flexShrink:0 }}>
+        <div style={{ fontSize:8, color:C.gold, animation:"glowPulse 2.5s infinite" }}>🏪 SHOP</div>
+        <div style={{ border:`2px solid #2a2a60`, padding:10, background:"#0a0a20" }}>
+          <canvas ref={previewRef} width={100} height={100} style={{ imageRendering:"pixelated", display:"block" }} />
+        </div>
+        <div style={{ fontSize:7, color:C.dim, textAlign:"center" }}>{playerName||"PLAYER"}</div>
+        <div style={{ fontSize:8, color:C.gold }}>🪙 {coins}</div>
+        <div style={{ fontSize:8, color:"#00eeff" }}>⭐ {points}</div>
+        {msg && <div style={{ fontSize:7, color:msg.startsWith("✓")?C.green:C.red, textAlign:"center", animation:"glowPulse 1s infinite" }}>{msg}</div>}
+        <button onClick={onBack} style={{ ...BS(C.blue, true), marginTop:"auto", width:"100%" }}>← MENU</button>
+      </div>
+
+      {/* Right: tabs + items */}
+      <div style={{ flex:1, display:"flex", flexDirection:"column" }}>
+        {/* Tab bar */}
+        <div style={{ display:"flex", borderBottom:`2px solid #1a1a50` }}>
+          {tabs.map(([key, label]) => (
+            <button key={key} onClick={()=>setTab(key)} style={{
+              flex:1, background: tab===key?"#1a1a40":"transparent",
+              border:"none", borderBottom: tab===key?`3px solid ${C.gold}`:"3px solid transparent",
+              color: tab===key?C.gold:C.dim, fontFamily:"inherit", fontSize:7,
+              padding:"12px 4px", cursor:"pointer", transition:"all 0.15s",
+            }}>{label}</button>
+          ))}
+        </div>
+
+        {/* Item grid */}
+        <div style={{ flex:1, padding:16, overflowY:"auto", maxHeight:GH+20 }}>
+          {tab !== "exchange" ? (
+            <div style={{ display:"grid", gridTemplateColumns:"repeat(5, 1fr)", gap:10 }}>
+              {renderItems(tab, tab==="bodies"?BODIES:tab==="eyes"?EYES:MOUTHS)}
+            </div>
+          ) : (
+            <div style={{ display:"flex", flexDirection:"column", alignItems:"center", paddingTop:30, gap:16 }}>
+              <div style={{ fontSize:10, color:C.gold, marginBottom:8 }}>POINTS → COINS</div>
+              <div style={{ fontSize:8, color:C.dim }}>RATE: {RATE} PTS = 1 🪙</div>
+              <div style={{ display:"flex", gap:16, alignItems:"center", marginTop:16 }}>
+                <button onClick={()=>setExchangeAmt(Math.max(1,exchangeAmt-1))} style={BS(C.blue, true)}>−</button>
+                <span style={{ fontSize:20, color:C.gold, minWidth:50, textAlign:"center" }}>{exchangeAmt}</span>
+                <button onClick={()=>setExchangeAmt(exchangeAmt+1)} style={BS(C.blue, true)}>+</button>
+              </div>
+              <div style={{ fontSize:8, color:C.dim }}>COST: {exchangeAmt*RATE} PTS → {exchangeAmt} COINS</div>
+              <button onClick={()=>{
+                const cost=exchangeAmt*RATE;
+                if(points<cost){flash("✗ NOT ENOUGH POINTS!");return;}
+                savePoints(points-cost); saveCoins(coins+exchangeAmt);
+                flash(`✓ GOT ${exchangeAmt} COINS!`);
+              }} style={BS(C.gold)}>EXCHANGE</button>
+              <div style={{ marginTop:20, fontSize:7, color:C.dim, textAlign:"center", lineHeight:1.9 }}>
+                EARN POINTS:<br/>COMPLETE LEVELS · COLLECT COINS<br/>WIN ONLINE RACES
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   ITEM CARD
+═══════════════════════════════════════════════════════════════ */
+function ItemCard({ item, isOwned, isEquipped, cosmetics, onBuy, onEquip, onHover }) {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    const c = canvasRef.current; if (!c) return;
+    const ctx = c.getContext("2d");
+    let raf;
+    const draw = (t) => {
+      raf = requestAnimationFrame(draw);
+      ctx.clearRect(0,0,56,56);
+      ctx.fillStyle = isEquipped?"#1a1a50":isOwned?"#0e0e28":"#080818";
+      ctx.fillRect(0,0,56,56);
+      drawCharacter(ctx, 15, 12, cosmetics, 0, t);
+    };
+    draw(0);
+    return () => cancelAnimationFrame(raf);
+  }, [cosmetics, isOwned, isEquipped]);
+
+  const borderCol = isEquipped ? C.gold : isOwned ? C.green : C.dim;
+
+  return (
+    <div onMouseEnter={onHover}
+      style={{ border:`2px solid ${borderCol}`, cursor:"pointer", display:"flex", flexDirection:"column", alignItems:"center", padding:"6px 4px", gap:4, background:isEquipped?"#1a1a40":"#050514", transition:"all 0.15s", boxShadow: isEquipped?`0 0 12px ${C.gold}55`:"none" }}>
+      <canvas ref={canvasRef} width={56} height={56} style={{ imageRendering:"pixelated" }} />
+      <div style={{ fontSize:6, color:isEquipped?C.gold:C.text, textAlign:"center", lineHeight:1.4 }}>{item.name}</div>
+      {isEquipped
+        ? <div style={{ fontSize:6, color:C.gold }}>✓ ON</div>
+        : isOwned
+          ? <button onClick={onEquip} style={{ ...BS(C.green, true), fontSize:6, padding:"3px 8px", margin:0 }}>WEAR</button>
+          : <button onClick={onBuy} style={{ ...BS(C.gold, true), fontSize:6, padding:"3px 8px", margin:0 }}>🪙 {item.price}</button>
+      }
+    </div>
+  );
+}
